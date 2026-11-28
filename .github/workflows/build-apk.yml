@@ -1,3 +1,4 @@
+
 name: Build Qwen Studio Mobile APK
 
 on:
@@ -15,6 +16,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+
     steps:
       - name: Checkout private repository
         uses: actions/checkout@v4
@@ -26,9 +28,11 @@ jobs:
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
 
       - name: Install Android build tools
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+
       - name: Install SDK packages
-        run: sdkmanager "platform-tools" "build-tools;35.0.0" "platforms;android-35"
+        run: |
+          sdkmanager "platform-tools" "build-tools;35.0.0" "platforms;android-35"
 
       - name: Extract original APK
         run: |
