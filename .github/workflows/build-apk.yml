@@ -1,0 +1,74 @@
+name: Build Qwen Studio Mobile APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'input/**'
+      - 'editor/**'
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout private repository
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apktool unzip
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+
+      - name: Install Android build tools
+        uses: android-actions/setup-android@v3
+      - name: Install SDK packages
+        run: sdkmanager "platform-tools" "build-tools;35.0.0" "platforms;android-35"
+
+      - name: Extract original APK
+        run: |
+          mkdir -p build/input
+          unzip -o input/Qxenjjb.zip -d build/input
+          APK="$(find build/input -name 'Qwen_release.apk' -print -quit)"
+          test -n "$APK"
+          mkdir -p build/original
+          cp "$APK" build/original/Qwen_release.apk
+          sha256sum build/original/Qwen_release.apk | tee build/original/SHA256.txt
+
+      - name: Decode APK and overlay editor assets
+        run: |
+          apktool d -f build/original/Qwen_release.apk -o build/decoded
+          mkdir -p build/decoded/assets/studio
+          cp -a editor/. build/decoded/assets/studio/
+          test -s build/decoded/assets/studio/index.html
+          echo "Editor assets staged at assets/studio. Native launch/agent wiring is a later integration stage." > build/INTEGRATION-STAGE.txt
+
+      - name: Rebuild APK (integration baseline)
+        run: |
+          apktool b build/decoded -o build/QwenStudioMobile-unsigned.apk
+          zipalign -f -p 4 build/QwenStudioMobile-unsigned.apk build/QwenStudioMobile-aligned.apk
+
+      - name: Sign test APK
+        run: |
+          keytool -genkeypair -v -keystore build/test-signing.jks -storepass android -keypass android \
+            -alias qwenstudio-test -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Qwen Studio Mobile Test,O=Local Build,C=FR"
+          apksigner sign --ks build/test-signing.jks --ks-pass pass:android --key-pass pass:android \
+            --out build/QwenStudioMobile-test.apk build/QwenStudioMobile-aligned.apk
+          apksigner verify --verbose build/QwenStudioMobile-test.apk
+          aapt dump badging build/QwenStudioMobile-test.apk | head -n 5
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QwenStudioMobile-test-apk
+          path: |
+            build/QwenStudioMobile-test.apk
+            build/original/SHA256.txt
+            build/INTEGRATION-STAGE.txt
+          retention-days: 7
