@@ -21,10 +21,14 @@ jobs:
       - name: Checkout private repository
         uses: actions/checkout@v4
 
+
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y apktool unzip
+          sudo apt-get install -y unzip curl openjdk-17-jre-headless
+          curl -fL https://bitbucket.org/iBotPeaches/apktool/downloads/apktool_3.0.3.jar -o /usr/local/bin/apktool.jar
+          echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  /usr/local/bin/apktool.jar" | sha256sum -c -
+          java -jar /usr/local/bin/apktool.jar --version
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
 
       - name: Install Android build tools
