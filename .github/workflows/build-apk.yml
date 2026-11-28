@@ -21,15 +21,13 @@ jobs:
       - name: Checkout private repository
         uses: actions/checkout@v4
 
-
       - name: Install build tools
         run: |
           sudo apt-get update
           sudo apt-get install -y unzip curl openjdk-17-jre-headless
-          curl -fL https://bitbucket.org/iBotPeaches/apktool/downloads/apktool_3.0.3.jar -o /usr/local/bin/apktool.jar
+          curl -fL https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -o /usr/local/bin/apktool.jar
           echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  /usr/local/bin/apktool.jar" | sha256sum -c -
           java -jar /usr/local/bin/apktool.jar --version
-          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
 
       - name: Install Android build tools
         uses: android-actions/setup-android@v4
@@ -37,6 +35,7 @@ jobs:
       - name: Install SDK packages
         run: |
           sdkmanager "platform-tools" "build-tools;35.0.0" "platforms;android-35"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
 
       - name: Extract original APK
         run: |
@@ -50,7 +49,7 @@ jobs:
 
       - name: Decode APK and overlay editor assets
         run: |
-          apktool d -f build/original/Qwen_release.apk -o build/decoded
+          java -jar /usr/local/bin/apktool.jar d -f build/original/Qwen_release.apk -o build/decoded
           mkdir -p build/decoded/assets/studio
           cp -a editor/. build/decoded/assets/studio/
           test -s build/decoded/assets/studio/index.html
@@ -58,7 +57,7 @@ jobs:
 
       - name: Rebuild APK (integration baseline)
         run: |
-          apktool b build/decoded -o build/QwenStudioMobile-unsigned.apk
+          java -jar /usr/local/bin/apktool.jar b build/decoded -o build/QwenStudioMobile-unsigned.apk
           zipalign -f -p 4 build/QwenStudioMobile-unsigned.apk build/QwenStudioMobile-aligned.apk
 
       - name: Sign test APK
