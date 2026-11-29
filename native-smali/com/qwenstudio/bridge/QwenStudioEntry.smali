@@ -47,6 +47,9 @@
     const-string v7, "Ouvrir Qwen Studio Roblox"
     invoke-virtual {v6, v7}, Landroid/view/View;->setContentDescription(Ljava/lang/CharSequence;)V
 
+    # Keep the launcher hidden until the chat keyboard is open.
+    const/16 v7, 0x8
+    invoke-virtual {v6, v7}, Landroid/view/View;->setVisibility(I)V
     new-instance v7, Landroid/widget/FrameLayout$LayoutParams;
     const/16 v8, 0x35    # TOP | RIGHT
     invoke-direct {v7, v3, v4, v8}, Landroid/widget/FrameLayout$LayoutParams;-><init>(III)V
@@ -55,6 +58,15 @@
     invoke-direct {v8, p0}, Lcom/qwenstudio/bridge/QwenStudioEntry$1;-><init>(Landroid/app/Activity;)V
     invoke-virtual {v6, v8}, Landroid/view/View;->setOnClickListener(Landroid/view/View$OnClickListener;)V
     invoke-virtual {v0, v6, v7}, Landroid/view/ViewGroup;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
+
+    new-instance v8, Lcom/qwenstudio/bridge/QwenStudioEntry$2;
+    const/high16 v9, 0x43160000    # 150dp
+    mul-float v9, v9, v2
+    float-to-int v9, v9
+    invoke-direct {v8, v0, v6, v9}, Lcom/qwenstudio/bridge/QwenStudioEntry$2;-><init>(Landroid/view/View;Landroid/view/View;I)V
+    invoke-virtual {v0}, Landroid/view/View;->getViewTreeObserver()Landroid/view/ViewTreeObserver;
+    move-result-object v10
+    invoke-virtual {v10, v8}, Landroid/view/ViewTreeObserver;->addOnGlobalLayoutListener(Landroid/view/ViewTreeObserver$OnGlobalLayoutListener;)V
     :try_end_0
     .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
     :done

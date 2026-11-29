@@ -26,6 +26,12 @@ export function validateCommandShape(commands){
       if(!c.id&&!c.name)throw new Error('delete doit cibler un id ou un nom.');
     } else if(c.op==='duplicate'){
       if(!c.id&&!c.name)throw new Error('duplicate doit cibler un id ou un nom.');if(c.new_name)safeName(c.new_name);
+    } else if(c.op==='create_script'){
+      safeName(c.name);if(!['Script','LocalScript','ModuleScript'].includes(c.className))throw new Error('Type de script Luau invalide.');if(typeof c.source!=='string'||c.source.length>100000)throw new Error('Source Luau invalide ou trop longue.');
+    } else if(c.op==='set_script'){
+      safeName(c.name);if(typeof c.source!=='string'||c.source.length>100000)throw new Error('Source Luau invalide ou trop longue.');
+    } else if(c.op==='delete_script'){
+      safeName(c.name);
     } else throw new Error(`Opération non autorisée : ${c.op}`);
   }
   return true;

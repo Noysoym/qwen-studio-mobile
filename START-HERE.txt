@@ -1,13 +1,13 @@
-QWEN STUDIO MOBILE - PACKAGE PREPARE POUR COMPILATION
+QWEN STUDIO MOBILE 0.6
 
-Cette archive contient le patch 0.5 ET l'archive Qxenjjb.zip originale dans input/.
+Cette archive est un projet de compilation complet.
 
-IMPORTANT : l'APK Android ne peut pas recevoir directement les fichiers Smali en ajoutant des fichiers dans le ZIP externe. Le workflow GitHub décompresse Qxenjjb.zip, extrait Qwen_release.apk, décompile l'APK, applique les modifications natives et reconstruit une APK signée de test.
+1. Décompresser à la racine du dépôt GitHub.
+2. Conserver input/Qxenjjb.zip : il contient l'APK originale Qwen_release.apk.
+3. Envoyer les modifications sur la branche main.
+4. Dans GitHub : Actions > Build Qwen Studio Mobile 0.6 > Run workflow.
+5. Télécharger candidate-signed.apk depuis l'artefact qwen-studio-mobile-0.6-candidate.
 
-Pour lancer la compilation :
-1. Dépose le CONTENU de cette archive à la racine du dépôt GitHub qwen-studio-mobile.
-2. Ouvre l'onglet Actions.
-3. Lance le workflow Build APK.
-4. Récupère les artefacts produits par le workflow.
+Le bouton Studio apparaît lorsque le clavier est ouvert dans MainActivity. Le moteur 3D utilise WebGL ou un repli SVG. Le pont transmet la réponse finale SSE, pas les tokens en direct. L'export .rbxlx est expérimental et doit être vérifié dans Roblox Studio.
 
-Le dépôt doit conserver input/Qxenjjb.zip à ce chemin exact.
+La compilation APK, le test sur Limrun et l'ouverture du fichier .rbxlx dans Roblox Studio restent à effectuer.

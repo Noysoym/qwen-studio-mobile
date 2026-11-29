@@ -1,4 +1,4 @@
-name: Build Qwen Studio Mobile 0.5
+name: Build Qwen Studio Mobile 0.6
 
 on:
   workflow_dispatch:
@@ -58,11 +58,6 @@ jobs:
       - name: Decode original APK
         run: java -jar apktool.jar d -f build/original.apk -o build/decoded
 
-      - name: Build untouched baseline
-        run: |
-          java -jar apktool.jar b build/decoded -o build/baseline-unsigned.apk
-          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -f -p 4 build/baseline-unsigned.apk build/baseline-aligned.apk
-
       - name: Vendor Three.js locally
         run: |
           npm install --prefix build/three --no-save --ignore-scripts three@0.170.0
@@ -78,6 +73,7 @@ jobs:
           python3 tools/apply_native_patch.py build/decoded
           grep -q 'QwenStudioNativeBridge;->dispatch' build/decoded/smali/ai/qwenlm/chat/android/clean/feature/chat/data/msg/SseMessageHandler.smali
           grep -q 'QwenStudioEntry;->install' build/decoded/smali/ai/qwenlm/chat/android/MainActivity.smali
+          test -f build/decoded/smali_classes11/com/qwenstudio/bridge/QwenStudioEntry\$2.smali
           grep -q 'file:///android_asset/studio/' build/decoded/smali_classes5/com/aliyun/tongyi/browser/QwenWebViewActivity.smali
 
       - name: Add editor assets
@@ -92,22 +88,20 @@ jobs:
           java -jar apktool.jar b build/decoded -o build/candidate-unsigned.apk
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -f -p 4 build/candidate-unsigned.apk build/candidate-aligned.apk
 
-      - name: Sign and verify diagnostic APKs
+      - name: Sign and verify candidate APK
         run: |
           keytool -genkeypair -v -keystore build/test.keystore -storepass android -keypass android -alias qwen-test -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Qwen Studio Test,O=Local Build,C=FR'
-          for variant in baseline candidate; do
-            "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks build/test.keystore --ks-pass pass:android --key-pass pass:android --out "build/${variant}-signed.apk" "build/${variant}-aligned.apk"
-            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "build/${variant}-signed.apk"
-          done
-          sha256sum build/baseline-signed.apk build/candidate-signed.apk > build/SHA256SUMS.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks build/test.keystore --ks-pass pass:android --key-pass pass:android --out build/candidate-signed.apk build/candidate-aligned.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose build/candidate-signed.apk
+          sha256sum build/candidate-signed.apk > build/SHA256SUMS.txt
 
       - name: Upload APKs and build evidence
         uses: actions/upload-artifact@v4
         with:
-          name: qwen-studio-mobile-0.5-diagnostic
+          name: qwen-studio-mobile-0.6-candidate
           if-no-files-found: error
           path: |
-            build/baseline-signed.apk
             build/candidate-signed.apk
             build/SHA256SUMS.txt
             editor/vendor/three/LICENSE
+            editor/roblox-export.js
