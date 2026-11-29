@@ -140,7 +140,7 @@ s = s[:start] + method + s[end:]
 p.write_text(s, encoding="utf-8")
 
 # 4) Copy the tiny native helper classes into the primary smali tree.
-out = ROOT / "smali/com/qwenstudio/bridge"
+out = ROOT / "smali_classes11/com/qwenstudio/bridge"
 out.mkdir(parents=True, exist_ok=True)
 for src in (HERE / "native-smali/com/qwenstudio/bridge").glob("*.smali"):
     dest = out / src.name
