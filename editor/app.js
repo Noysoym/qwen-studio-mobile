@@ -120,21 +120,25 @@ function executeCommands(commands){validateCommands(commands);const before=state
   commitHistory();return applied;
 }
 function setFeedback(message,type=''){const el=$('qwenFeedback');el.textContent=message;el.className='feedback '+type;}
-function isQwenBridgeReady(){return !!(window.ucapi&&typeof window.ucapi.invoke==='function'&&window.UCShellJava&&(typeof window.UCShellJava.sdkInvoke==='function'||typeof window.UCShellJava.sdkInvokeAsync==='function'));}
-function buildPrompt(userPrompt,requestId){const contract=`Tu es l'agent de construction de Qwen Studio Mobile. Réponds uniquement par un JSON valide : {"commands":[...]}. Opérations autorisées : {"op":"create_part|create_sphere|create_cylinder","name":"...","position":[x,y,z],"size":[x,y,z],"color":"#RRGGBB"}, {"op":"set_property","name":"nom exact","position":[...],"size":[...],"color":"#RRGGBB"}, {"op":"rename","from":"nom exact","name":"nouveau nom"}, {"op":"delete","name":"nom exact"}, {"op":"duplicate","name":"nom exact","new_name":"..."}. Maximum 100 commandes. N'écris jamais de Lua ou JavaScript. Identifiant de requête : ${requestId}. Si une donnée manque, fais une hypothèse simple.\n\nConsigne : ${userPrompt}\n\nScène actuelle : ${stateString()}`;return contract;}
+function isQwenBridgeReady(){return !!(window.ucapi&&typeof window.ucapi.invoke==='function');}
+function bridgeDiagnostic(){if(!window.UCShellJava)return 'Interface UCShellJava absente';if(!window.ucapi||typeof window.ucapi.invoke!=='function')return 'ucapi.invoke absent';return 'Pont JS natif détecté';}
+function buildPrompt(userPrompt,requestId){const contract=`Tu es l'agent de construction de Qwen Studio Mobile. Réponds uniquement par un JSON valide : {"request_id":"${requestId}","commands":[...]}. Opérations autorisées : {"op":"create_part|create_sphere|create_cylinder","name":"...","position":[x,y,z],"size":[x,y,z],"color":"#RRGGBB"}, {"op":"set_property","name":"nom exact","position":[...],"size":[...],"color":"#RRGGBB"}, {"op":"rename","from":"nom exact","name":"nouveau nom"}, {"op":"delete","name":"nom exact"}, {"op":"duplicate","name":"nom exact","new_name":"..."}. Maximum 100 commandes. N'écris jamais de Lua ou JavaScript. Identifiant de requête : ${requestId}. Si une donnée manque, fais une hypothèse simple.\n\nConsigne : ${userPrompt}\n\nScène actuelle : ${stateString()}`;return contract;}
 async function sendToQwen(){const userPrompt=$('promptInput').value.trim();if(!userPrompt){setFeedback('Écris une consigne avant l’envoi.','error');return;}if(!isQwenBridgeReady()){setFeedback('Pont Qwen absent. Ouvre cette page dans la WebView initialisée par le JS SDK Qwen.','error');return;}
   const requestId=`studio_${Date.now()}_${Math.random().toString(36).slice(2,7)}`;pendingRequestId=requestId;
   const args={query:buildPrompt(userPrompt,requestId),ai_tool_scene:'roblox_studio_mobile',meta_data:JSON.stringify({client:'qwen-studio-mobile',protocol:'scene-commands-v2',response_format:'json',request_id:requestId}),chat_req_id:requestId};
   $('sendQwen').disabled=true;setFeedback('Envoi de la consigne à Qwen…');
-  try{const ack=await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(new Error('Qwen ne confirme pas la prise en charge sous 15 secondes.')),15000);window.ucapi.invoke('AIChat.sendMsg',{...args,success:v=>{clearTimeout(timeout);resolve(v);},fail:e=>{clearTimeout(timeout);reject(new Error(e?.errorMessage||e?.message||JSON.stringify(e)));}});});setFeedback('Demande envoyée. En attente du résultat final de l’agent. Accusé : '+JSON.stringify(ack).slice(0,180),'ok');}
+  try{const ack=await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(new Error('Qwen ne confirme pas la prise en charge sous 15 secondes.')),15000);window.ucapi.invoke('AIChat.sendMsg',{...args,success:v=>{clearTimeout(timeout);resolve(v);},fail:e=>{clearTimeout(timeout);reject(new Error(e?.errorMessage||e?.message||JSON.stringify(e)));}});});setFeedback('Demande transmise à Qwen. L’accusé confirme la réception, pas le contenu de la réponse. Jusqu’au raccordement natif du flux de réponse, colle le JSON produit par Qwen dans le champ dédié. Accusé : '+JSON.stringify(ack).slice(0,120),'ok');}
   catch(e){pendingRequestId=null;setFeedback('Échec de l’envoi : '+e.message,'error');}
   finally{$('sendQwen').disabled=false;}
 }
 // Native Qwen agent callback contract: the host calls this for partial/final/error events.
-window.QwenStudio={version:'0.3',receiveAgentEvent(event){
+window.QwenStudio={version:'0.5',receiveAgentEvent(event){
   try{if(!event||typeof event!=='object')throw new Error('Événement natif invalide.');
-    if(!pendingRequestId||!event.requestId||event.requestId!==pendingRequestId)return {ignored:true,reason:'request-mismatch-or-no-pending-request'};
+    if(!pendingRequestId)return {ignored:true,reason:'no-pending-request'};
     const response=String(event.response??'');
+    let echoedRequestId=null;
+    try{const clean=response.trim().replace(/^```(?:json)?\s*/i,'').replace(/```$/,'').trim();echoedRequestId=JSON.parse(clean)?.request_id??null;}catch{}
+    if(event.requestId!==pendingRequestId&&echoedRequestId!==pendingRequestId)return {ignored:true,reason:'request-mismatch'};
     if(event.status==='partial'){setFeedback(response.slice(-500)||'Qwen réfléchit…');return {accepted:true,partial:true};}
     if(event.status==='error'){pendingRequestId=null;setFeedback(event.message||'L’agent Qwen a signalé une erreur.','error');return {accepted:true,error:true};}
     if(event.status==='complete'){
@@ -157,7 +161,7 @@ $('applyJson').addEventListener('click',()=>{try{const count=executeCommands(par
 renderer.domElement.addEventListener('pointerdown',e=>{const r=renderer.domElement.getBoundingClientRect();pointer.x=((e.clientX-r.left)/r.width)*2-1;pointer.y=-((e.clientY-r.top)/r.height)*2+1;raycaster.setFromCamera(pointer,camera);const hits=raycaster.intersectObjects([...objects.values()]);if(hits.length)selectObject(hits[0].object.userData.objectId);});
 function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera);}animate();
 $('loading').remove();
-const bridgeReady=isQwenBridgeReady();$('bridgeStatus').textContent=bridgeReady?'Qwen connecté':'Qwen non connecté';$('bridgeStatus').className='status-pill '+(bridgeReady?'online':'offline');
+const bridgeReady=isQwenBridgeReady();$('bridgeStatus').textContent=bridgeReady?'Pont natif détecté':'Pont indisponible';$('bridgeStatus').title=bridgeDiagnostic();$('bridgeStatus').className='status-pill '+(bridgeReady?'online':'offline');
 try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');if(saved?.objects){restoreState(saved);history=[stateString()];historyIndex=0;}}catch{}
 if(!objects.size)addObject({name:'Part',position:[0,1,0],size:[2,2,2],color:'#4b91d1'});
 if(history.length===0){history=[stateString()];historyIndex=0;}updateHistoryButtons();

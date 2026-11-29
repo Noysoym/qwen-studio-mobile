@@ -1,0 +1,13 @@
+QWEN STUDIO MOBILE - PACKAGE PREPARE POUR COMPILATION
+
+Cette archive contient le patch 0.5 ET l'archive Qxenjjb.zip originale dans input/.
+
+IMPORTANT : l'APK Android ne peut pas recevoir directement les fichiers Smali en ajoutant des fichiers dans le ZIP externe. Le workflow GitHub décompresse Qxenjjb.zip, extrait Qwen_release.apk, décompile l'APK, applique les modifications natives et reconstruit une APK signée de test.
+
+Pour lancer la compilation :
+1. Dépose le CONTENU de cette archive à la racine du dépôt GitHub qwen-studio-mobile.
+2. Ouvre l'onglet Actions.
+3. Lance le workflow Build APK.
+4. Récupère les artefacts produits par le workflow.
+
+Le dépôt doit conserver input/Qxenjjb.zip à ce chemin exact.

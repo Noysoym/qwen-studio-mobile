@@ -1,13 +1,15 @@
-
-name: Build Qwen Studio Mobile APK
+name: Build Qwen Studio Mobile 0.5
 
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
-      - 'input/**'
       - 'editor/**'
+      - 'native-smali/**'
+      - 'tools/**'
       - '.github/workflows/build-apk.yml'
+      - 'input/Qxenjjb.zip'
 
 permissions:
   contents: read
@@ -15,67 +17,95 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-
+    timeout-minutes: 50
     steps:
-      - name: Checkout private repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Install build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y unzip curl openjdk-17-jre-headless
-          curl -fL https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -o /usr/local/bin/apktool.jar
-          echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  /usr/local/bin/apktool.jar" | sha256sum -c -
-          java -jar /usr/local/bin/apktool.jar --version
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: android-actions/setup-android@v3
 
       - name: Install Android build tools
-        uses: android-actions/setup-android@v4
-
-      - name: Install SDK packages
         run: |
-          sdkmanager "platform-tools" "build-tools;35.0.0" "platforms;android-35"
-          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+          sudo apt-get update
+          sudo apt-get install -y unzip curl python3
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager 'build-tools;35.0.0' 'platforms;android-35'
 
-      - name: Extract original APK
+      - name: Download Apktool 2.11.1 (same generation as supplied decode)
         run: |
-          mkdir -p build/input
-          unzip -o input/Qxenjjb.zip -d build/input
-          APK="$(find build/input -name 'Qwen_release.apk' -print -quit)"
+          curl -fsSL -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar
+          test -s apktool.jar
+
+      - name: Extract original Qwen APK
+        run: |
+          test -f input/Qxenjjb.zip
+          mkdir -p build/original-archive
+          unzip -q input/Qxenjjb.zip -d build/original-archive
+          APK="$(find build/original-archive -type f -name 'Qwen_release.apk' -print -quit)"
           test -n "$APK"
-          mkdir -p build/original
-          cp "$APK" build/original/Qwen_release.apk
-          sha256sum build/original/Qwen_release.apk | tee build/original/SHA256.txt
+          cp "$APK" build/original.apk
 
-      - name: Decode APK and overlay editor assets
+      - name: Decode original APK
+        run: java -jar apktool.jar d -f build/original.apk -o build/decoded
+
+      - name: Build untouched baseline
         run: |
-          java -jar /usr/local/bin/apktool.jar d -f build/original/Qwen_release.apk -o build/decoded
+          java -jar apktool.jar b build/decoded -o build/baseline-unsigned.apk
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -f -p 4 build/baseline-unsigned.apk build/baseline-aligned.apk
+
+      - name: Vendor Three.js locally
+        run: |
+          npm install --prefix build/three --no-save --ignore-scripts three@0.170.0
+          mkdir -p editor/vendor/three
+          cp -R build/three/node_modules/three/build editor/vendor/three/
+          cp -R build/three/node_modules/three/examples editor/vendor/three/
+          cp build/three/node_modules/three/LICENSE editor/vendor/three/LICENSE
+          test -s editor/vendor/three/build/three.module.js
+          test -s editor/vendor/three/examples/jsm/controls/OrbitControls.js
+
+      - name: Apply native SSE bridge and in-app entry
+        run: |
+          python3 tools/apply_native_patch.py build/decoded
+          grep -q 'QwenStudioNativeBridge;->dispatch' build/decoded/smali/ai/qwenlm/chat/android/clean/feature/chat/data/msg/SseMessageHandler.smali
+          grep -q 'QwenStudioEntry;->install' build/decoded/smali/ai/qwenlm/chat/android/MainActivity.smali
+          grep -q 'file:///android_asset/studio/' build/decoded/smali_classes5/com/aliyun/tongyi/browser/QwenWebViewActivity.smali
+
+      - name: Add editor assets
+        run: |
           mkdir -p build/decoded/assets/studio
-          cp -a editor/. build/decoded/assets/studio/
+          cp -R editor/. build/decoded/assets/studio/
           test -s build/decoded/assets/studio/index.html
-          echo "Editor assets staged at assets/studio. Native launch/agent wiring is a later integration stage." > build/INTEGRATION-STAGE.txt
+          test -s build/decoded/assets/studio/vendor/three/build/three.module.js
 
-      - name: Rebuild APK (integration baseline)
+      - name: Build candidate APK
         run: |
-          java -jar /usr/local/bin/apktool.jar b build/decoded -o build/QwenStudioMobile-unsigned.apk
-          zipalign -f -p 4 build/QwenStudioMobile-unsigned.apk build/QwenStudioMobile-aligned.apk
+          java -jar apktool.jar b build/decoded -o build/candidate-unsigned.apk
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -f -p 4 build/candidate-unsigned.apk build/candidate-aligned.apk
 
-      - name: Sign test APK
+      - name: Sign and verify diagnostic APKs
         run: |
-          keytool -genkeypair -v -keystore build/test-signing.jks -storepass android -keypass android \
-            -alias qwenstudio-test -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Qwen Studio Mobile Test,O=Local Build,C=FR"
-          apksigner sign --ks build/test-signing.jks --ks-pass pass:android --key-pass pass:android \
-            --out build/QwenStudioMobile-test.apk build/QwenStudioMobile-aligned.apk
-          apksigner verify --verbose build/QwenStudioMobile-test.apk
-          aapt dump badging build/QwenStudioMobile-test.apk | head -n 5
+          keytool -genkeypair -v -keystore build/test.keystore -storepass android -keypass android -alias qwen-test -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Qwen Studio Test,O=Local Build,C=FR'
+          for variant in baseline candidate; do
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks build/test.keystore --ks-pass pass:android --key-pass pass:android --out "build/${variant}-signed.apk" "build/${variant}-aligned.apk"
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "build/${variant}-signed.apk"
+          done
+          sha256sum build/baseline-signed.apk build/candidate-signed.apk > build/SHA256SUMS.txt
 
-      - name: Upload APK artifact
+      - name: Upload APKs and build evidence
         uses: actions/upload-artifact@v4
         with:
-          name: QwenStudioMobile-test-apk
+          name: qwen-studio-mobile-0.5-diagnostic
+          if-no-files-found: error
           path: |
-            build/QwenStudioMobile-test.apk
-            build/original/SHA256.txt
-            build/INTEGRATION-STAGE.txt
-          retention-days: 7
+            build/baseline-signed.apk
+            build/candidate-signed.apk
+            build/SHA256SUMS.txt
+            editor/vendor/three/LICENSE

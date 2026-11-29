@@ -1,40 +1,34 @@
-# Qwen Studio Mobile — GitHub Actions build workspace
+# Qwen Studio Mobile 0.5 — native integration patch
 
-This private repository is a first reproducible build stage for the supplied Qwen Studio 2.5.1 APK.
+Ce patch ajoute le raccordement natif du retour SSE et un bouton d'ouverture dans l'application Qwen.
 
-## What this first workflow does
+## Modifications
 
-1. Extracts `Qwen_release.apk` from `input/Qxenjjb.zip`.
-2. Decodes it with Apktool on an Ubuntu GitHub Actions runner.
-3. Places the current 3D editor web assets in `assets/studio/`.
-4. Rebuilds, zipaligns and signs a **test APK**.
-5. Publishes the APK as a workflow artifact.
+- `SseMessageHandler.v()` est appelé à la fin du flux SSE. Après la mise à jour `MessageTreeState.K`, le patch récupère l'ID de réponse courant, lit le texte final avec `MessageTreeState.D(id).z()` puis l'envoie au WebView via `evaluateJavascript` sur le thread UI.
+- `QwenWebViewActivity` enregistre le WebView actif et autorise uniquement le préfixe local `file:///android_asset/studio/` dans la vérification du bridge.
+- `MainActivity` installe un bouton **Studio Roblox** qui ouvre `QwenWebViewActivity` sur `assets/studio/index.html`.
+- Le pont est libéré à la fermeture du WebView.
+- L'éditeur vérifie l'identifiant de requête transmis par Qwen ou recopié dans la réponse JSON avant d'appliquer les commandes.
+- Three.js est embarqué localement par le workflow.
 
-## Important limitation
+## Intégration dans le dépôt GitHub
 
-This is a build-pipeline validation package, **not yet the completed Roblox Studio integration**. The editor assets are staged inside the APK, but no native activity/Compose entry point or Qwen local-agent response pipeline has been patched yet. The workflow must pass before we start modifying native Smali. The test signing key is temporary and changes on every run; uninstall the official Qwen app before testing this separately signed APK. Do not use it as an update to the official app.
+Copier les dossiers/fichiers de cette archive à la racine du dépôt en conservant les chemins :
 
-## Create the private repository from Android
+- `.github/workflows/build-apk.yml`
+- `editor/`
+- `native-smali/`
+- `tools/apply_native_patch.py`
 
-1. On GitHub, create an empty repository named `qwen-studio-mobile` and set visibility to **Private**. Do not initialize it with a README.
-2. Extract this starter ZIP in Termux. Enable shared storage first with `termux-setup-storage` if needed.
-3. In Termux, install Git: `pkg install git`.
-4. Open the extracted folder and run:
+Le dépôt doit déjà contenir l'archive originale à `input/Qxenjjb.zip`, avec `Qxen.zip/Qwen_release.apk` à l'intérieur.
 
-```sh
-git init -b main
-git config user.name "YOUR_GITHUB_USERNAME"
-git config user.email "YOUR_GITHUB_EMAIL"
-git add .
-git commit -m "Add Qwen APK build workspace"
-git remote add origin https://github.com/YOUR_GITHUB_USERNAME/qwen-studio-mobile.git
-git push -u origin main
-```
+Lancer ensuite **Actions → Build Qwen Studio Mobile 0.5 → Run workflow**. Le workflow produit deux APK signées avec une clé de test :
 
-GitHub may ask for authentication. Use a fine-grained Personal Access Token with access only to this private repository and **Contents: Read and write**. Enter the token only in Termux when Git asks for a password; never paste it into ChatGPT or commit it to the repository.
+- `baseline-signed.apk` : reconstruction sans modifications natives ;
+- `candidate-signed.apk` : éditeur + raccordement SSE + bouton intégré.
 
-## Run the build
+La clé de test ne permet pas une mise à jour par-dessus l'application Qwen officielle signée par son éditeur.
 
-Open the repository on GitHub → **Actions** → **Build Qwen Studio Mobile APK** → **Run workflow**. Wait for the run to finish. Download `QwenStudioMobile-test-apk` from the Artifacts section.
+## Limite de validation
 
-If the build fails, send the failed step and its log (remove any secrets). Do not send access tokens.
+Le patcher a été exécuté sur des copies des trois fichiers Smali ciblés, et le JavaScript a passé `node --check`. La compilation Apktool et les essais sur émulateur restent nécessaires avant de considérer l'APK candidate comme fonctionnelle. Le workflow effectue la compilation et publie les deux APK ; l'installation et les essais Limrun doivent suivre sur la candidate.
